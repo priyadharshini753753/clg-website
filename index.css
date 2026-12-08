@@ -135,7 +135,7 @@
 
         text-decoration: none;
 
-        background: #b4a7e8;
+        background: #6ebcea;
         color: #ffffff;
 
         padding: 12px 23px;
@@ -172,10 +172,35 @@
 
         color: #fbfbfb;
 
-        text-shadow: 0 3px 15px rgba(32, 36, 58, 0.12);
+        text-shadow:
+          0 0 5px rgba(0, 140, 255, 0.8),
+          0 0 15px rgba(0, 140, 255, 0.6),
+          0 0 30px rgba(0, 100, 255, 0.4);
 
         animation: titleReveal 1s ease forwards;
       }
+          .title-glow-line {
+            width: 500px;
+            max-width: 80%;
+            height: 2px;
+            margin: 12px auto 22px;
+
+        background: linear-gradient(
+            90deg,
+            transparent,
+            #008cff,
+            #00c8ff,
+            #008cff,
+            transparent
+        );
+
+       box-shadow:
+        0 0 8px #008cff,
+        0 0 18px #008cff,
+        0 0 35px rgba(0, 140, 255, 0.9);
+
+        border-radius: 50%;
+    }
 
       /* =========================================
    TITLE ANIMATION
