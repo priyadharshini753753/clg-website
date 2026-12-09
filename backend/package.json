@@ -1,17 +1,17 @@
+
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "MI Club Backend",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "dev": "node server.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
+    "@supabase/supabase-js": "^2",
     "cors": "^2.8.6",
-    "express": "^5.2.1",
-    "mysql2": "^3.24.4"
+    "dotenv": "^16.4.7",
+    "express": "^5.2.1"
   }
 }

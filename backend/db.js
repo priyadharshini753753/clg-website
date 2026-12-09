@@ -1,21 +1,13 @@
-const mysql = require("mysql2");
 
-const db = mysql.createConnection({
-    host: "localhost",
-    user: "root",
-    password: "MySQL@2026",
-    database: "mi_club"
-});
+require("dotenv").config();
 
-db.connect((err) => {
+const { createClient } = require("@supabase/supabase-js");
 
-    if (err) {
-        console.error("❌ MySQL connection failed:", err.message);
-        return;
-    }
+const supabase = createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SECRET_KEY
+);
 
-    console.log("✅ MySQL connected successfully!");
+console.log("Supabase client initialized!");
 
-});
-
-module.exports = db;
+module.exports = supabase;

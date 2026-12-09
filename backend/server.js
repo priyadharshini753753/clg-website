@@ -1,51 +1,32 @@
+
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const crypto = require("crypto");
-const db = require("./db");
+const supabase = require("./db");
 
 const app = express();
 const PORT = 5000;
 
-
-/* =========================================================
-   MIDDLEWARE
-========================================================= */
+const ROOT = path.join(__dirname, "..");
 
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "5mb" }));
 
-/*
-  Project structure:
-
-  college website/
-  ├── admin/
-  ├── images/
-  ├── signin.html
-  ├── index.html
-  └── backend/
-      └── server.js
-
-  So static root must be ../
-*/
-app.use(express.static(path.join(__dirname, "..")));
-
-
-/* =========================================================
-   ADMIN PAGE
-========================================================= */
-
-app.get("/admin", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "../admin/index.html")
-  );
+// Prevent public access to backend files
+app.use((req, res, next) => {
+  if (
+    req.path.startsWith("/backend") ||
+    req.path.startsWith("/node_modules")
+  ) {
+    return res.sendStatus(404);
+  }
+  next();
 });
 
-
-/* =========================================================
-   CONSTANTS
-========================================================= */
+// =========================
+// CONFIGURATION
+// =========================
 
 const BATCHES = [
   "2024-2027",
@@ -66,12 +47,35 @@ const EXPIRY_DATE = {
   "2026-2029": "2029-05-29"
 };
 
-
-/* =========================================================
-   ADMIN AUTH
-========================================================= */
-
 const adminTokens = new Set();
+
+// Staff and council are temporary.
+// They are NOT stored in Supabase.
+let staffData = [];
+let councilData = [];
+
+let staffId = 1;
+let councilId = 1;
+
+// =========================
+// HELPERS
+// =========================
+
+function sendError(res, error, status = 500) {
+  console.error(error);
+
+  return res.status(status).json({
+    message: error.message || "Server error"
+  });
+}
+
+function isBatchExpired(batch) {
+  const expiry = EXPIRY_DATE[batch];
+
+  if (!expiry) return true;
+
+  return new Date() > new Date(expiry + "T23:59:59");
+}
 
 function hashPassword(password) {
   return crypto
@@ -80,12 +84,10 @@ function hashPassword(password) {
     .digest("hex");
 }
 
-function adminAuth(req, res, next) {
-
+function requireAdmin(req, res, next) {
   const header = req.headers.authorization || "";
-
   const token = header.startsWith("Bearer ")
-    ? header.slice(7)
+    ? header.substring(7)
     : "";
 
   if (!token || !adminTokens.has(token)) {
@@ -97,58 +99,99 @@ function adminAuth(req, res, next) {
   next();
 }
 
+function mapEvent(row) {
+  return {
+    id: row.id,
+    name: row.event_name,
+    event_date: row.event_date,
+    venue: row.venue,
+    event_time: row.event_time,
+    team_info: row.team_info,
+    details_url: row.details_url,
+    description: row.description,
+    image: row.image_url,
+    created_at: row.created_at
+  };
+}
 
-/* =========================================================
-   HOME
-========================================================= */
+function mapStudent(row) {
+  return {
+    id: row.id,
+    name: row.full_name,
+    register_number: row.register_number,
+    batch: row.batch,
+    domain: row.department,
+    qr_token: row.qr_token,
+    created_at: row.created_at
+  };
+}
 
-app.get("/", (req, res) => {
-  res.send("MI Club Backend is running!");
+function mapEnrollment(row) {
+  return {
+    id: row.id,
+    event_type: row.event_type,
+    venue: row.venue,
+    participant_event: row.event_name,
+    status: row.participation_status,
+    event_date: row.event_date,
+    certificate_url: row.certificate_url,
+    created_at: row.created_at
+  };
+}
+
+async function getCount(table) {
+  const { count, error } = await supabase
+    .from(table)
+    .select("id", {
+      count: "exact",
+      head: true
+    });
+
+  if (error) throw error;
+
+  return count || 0;
+}
+
+// =========================
+// HEALTH CHECK
+// =========================
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "OK",
+    message: "MI Club server running"
+  });
 });
 
+app.get("/", (req, res) => {
+  res.sendFile(path.join(ROOT, "index.html"));
+});
 
-/* =========================================================
-   ADMIN LOGIN
-========================================================= */
+// =========================
+// ADMIN LOGIN
+// =========================
 
 app.post("/admin/login", async (req, res) => {
-
-  const username = String(
-    req.body.username || ""
-  ).trim();
-
-  const password = String(
-    req.body.password || ""
-  );
-
-  if (!username || !password) {
-    return res.status(400).json({
-      message: "Username and password are required"
-    });
-  }
-
   try {
+    const { username, password } = req.body;
 
-    const [rows] = await db.promise().query(
-      `
-      SELECT *
-      FROM admin_users
-      WHERE username = ?
-      LIMIT 1
-      `,
-      [username]
-    );
-
-    if (!rows.length) {
-      return res.status(401).json({
-        message: "Invalid username or password"
+    if (!username || !password) {
+      return res.status(400).json({
+        message: "Username and password required"
       });
     }
 
-    const passwordHash = hashPassword(password);
+    const { data, error } = await supabase
+      .from("admin_users")
+      .select("id, username, password_hash, role")
+      .eq("username", username.trim())
+      .maybeSingle();
+
+    if (error) throw error;
 
     if (
-      passwordHash !== rows[0].password_hash
+      !data ||
+      data.password_hash !== hashPassword(password)
     ) {
       return res.status(401).json({
         message: "Invalid username or password"
@@ -161,1278 +204,565 @@ app.post("/admin/login", async (req, res) => {
 
     adminTokens.add(token);
 
-    return res.json({
-      message: "Admin login successful",
-      token
+    res.json({
+      success: true,
+      token,
+      username: data.username,
+      role: data.role
     });
 
-  } catch (err) {
-
-    console.error("Admin login error:", err);
-
-    return res.status(500).json({
-      message: "Admin login failed"
-    });
+  } catch (error) {
+    sendError(res, error);
   }
 });
 
-
-/* =========================================================
-   ADMIN ANALYTICS
-========================================================= */
+// =========================
+// ADMIN DASHBOARD
+// =========================
 
 app.get(
   "/admin/analytics",
-  adminAuth,
+  requireAdmin,
   async (req, res) => {
-
-    const queries = {
-
-      pageViews: `
-        SELECT COUNT(*) AS n
-        FROM analytics_views
-      `,
-
-      uniqueVisitors: `
-        SELECT COUNT(DISTINCT visitor_id) AS n
-        FROM analytics_views
-      `,
-
-      students: `
-        SELECT COUNT(*) AS n
-        FROM students
-      `,
-
-      enrollments: `
-        SELECT COUNT(*) AS n
-        FROM event_enrollments
-      `,
-
-      staff: `
-        SELECT COUNT(*) AS n
-        FROM staff
-      `,
-
-      council: `
-        SELECT COUNT(*) AS n
-        FROM council_members
-      `,
-
-      events: `
-        SELECT COUNT(*) AS n
-        FROM club_events
-      `,
-
-      feedback: `
-        SELECT COUNT(*) AS n
-        FROM feedback
-      `
-    };
-
     try {
+      const [
+        students,
+        enrollments,
+        events,
+        feedback
+      ] = await Promise.all([
+        getCount("students"),
+        getCount("event_enrollments"),
+        getCount("club_events"),
+        getCount("feedback")
+      ]);
 
-      const result = {};
-
-      for (const key of Object.keys(queries)) {
-
-        const [rows] =
-          await db.promise().query(
-            queries[key]
-          );
-
-        result[key] = rows[0].n;
-      }
-
-
-      const [dailyRows] =
-        await db.promise().query(`
-          SELECT
-            DATE(created_at) AS day,
-            COUNT(*) AS views
-          FROM analytics_views
-          WHERE created_at >=
-            DATE_SUB(
-              CURDATE(),
-              INTERVAL 6 DAY
-            )
-          GROUP BY DATE(created_at)
-          ORDER BY day
-        `);
-
-
-      const map = {};
-
-      dailyRows.forEach((row) => {
-
-        const key = String(
-          row.day
-        ).slice(0, 10);
-
-        map[key] = row.views;
-      });
-
+      // Page-view tracking has not been configured yet.
+      // These values will remain zero until analytics storage
+      // is implemented.
 
       const daily = [];
 
       for (let i = 6; i >= 0; i--) {
-
         const date = new Date();
-
-        date.setDate(
-          date.getDate() - i
-        );
-
-        const key =
-          date.toISOString().slice(0, 10);
+        date.setDate(date.getDate() - i);
 
         daily.push({
-          day: key.slice(5),
-          views: map[key] || 0
+          day: date.toLocaleDateString("en-IN", {
+            weekday: "short"
+          }),
+          views: 0
         });
       }
 
-
       res.json({
-        ...result,
+        uniqueVisitors: 0,
+        pageViews: 0,
+        students,
+        enrollments,
+        staff: staffData.length,
+        council: councilData.length,
+        events,
+        feedback,
         daily
       });
 
-    } catch (err) {
-
-      console.error(
-        "Analytics error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Analytics error"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
   }
 );
 
-
-/* =========================================================
-   ADMIN - STAFF
-========================================================= */
+// =========================
+// STAFF - TEMPORARY MEMORY
+// =========================
 
 app.get(
   "/admin/staff",
-  adminAuth,
-  async (req, res) => {
-
-    try {
-
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            designation,
-            qualification,
-            description,
-            image,
-            created_at
-          FROM staff
-          ORDER BY id ASC
-        `);
-
-      res.json(rows);
-
-    } catch (err) {
-
-      console.error(
-        "Get staff error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load staff"
-      });
-    }
+  requireAdmin,
+  (req, res) => {
+    res.json(staffData);
   }
 );
-
 
 app.post(
   "/admin/staff",
-  adminAuth,
-  async (req, res) => {
-
-    const {
-      name,
-      designation,
-      qualification,
-      description,
-      image
-    } = req.body;
+  requireAdmin,
+  (req, res) => {
+    const { name, designation, qualification, description, image } =
+      req.body;
 
     if (!name || !designation || !image) {
       return res.status(400).json({
-        message:
-          "Name, designation and image are required"
+        message: "Name, designation and image required"
       });
     }
 
-    try {
+    const item = {
+      id: staffId++,
+      name,
+      designation,
+      qualification: qualification || "",
+      description: description || "",
+      image
+    };
 
-      await db.promise().query(
-        `
-        INSERT INTO staff
-        (
-          name,
-          designation,
-          qualification,
-          description,
-          image
-        )
-        VALUES (?, ?, ?, ?, ?)
-        `,
-        [
-          name.trim(),
-          designation.trim(),
-          qualification || "",
-          description || "",
-          image.trim()
-        ]
-      );
+    staffData.push(item);
 
-      res.json({
-        message: "Staff added successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Add staff error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not add staff"
-      });
-    }
+    res.json({
+      success: true,
+      message: "Staff added",
+      data: item
+    });
   }
 );
-
 
 app.put(
   "/admin/staff/:id",
-  adminAuth,
-  async (req, res) => {
+  requireAdmin,
+  (req, res) => {
+    const id = Number(req.params.id);
 
-    const {
-      name,
-      designation,
-      qualification,
-      description,
-      image
-    } = req.body;
+    const index = staffData.findIndex(
+      item => item.id === id
+    );
 
-    try {
-
-      const [result] =
-        await db.promise().query(
-          `
-          UPDATE staff
-          SET
-            name = ?,
-            designation = ?,
-            qualification = ?,
-            description = ?,
-            image = ?
-          WHERE id = ?
-          `,
-          [
-            name,
-            designation,
-            qualification || "",
-            description || "",
-            image,
-            req.params.id
-          ]
-        );
-
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message: "Staff not found"
-        });
-      }
-
-      res.json({
-        message: "Staff updated successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Update staff error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not update staff"
+    if (index === -1) {
+      return res.status(404).json({
+        message: "Staff not found"
       });
     }
+
+    staffData[index] = {
+      ...staffData[index],
+      ...req.body,
+      id
+    };
+
+    res.json({
+      success: true,
+      message: "Staff updated"
+    });
   }
 );
-
 
 app.delete(
   "/admin/staff/:id",
-  adminAuth,
-  async (req, res) => {
+  requireAdmin,
+  (req, res) => {
+    const id = Number(req.params.id);
 
-    try {
+    const oldLength = staffData.length;
 
-      const [result] =
-        await db.promise().query(
-          `
-          DELETE FROM staff
-          WHERE id = ?
-          `,
-          [req.params.id]
-        );
+    staffData = staffData.filter(
+      item => item.id !== id
+    );
 
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message: "Staff not found"
-        });
-      }
-
-      res.json({
-        message: "Staff deleted successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Delete staff error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not delete staff"
+    if (staffData.length === oldLength) {
+      return res.status(404).json({
+        message: "Staff not found"
       });
     }
+
+    res.json({
+      success: true,
+      message: "Staff deleted"
+    });
   }
 );
 
+// =========================
+// PUBLIC STAFF LIST
+// =========================
 
-/* =========================================================
-   ADMIN - COUNCIL
-========================================================= */
+app.get("/api/public/staff", (req, res) => {
+  res.json(staffData);
+});
+
+// =========================
+// COUNCIL - TEMPORARY MEMORY
+// =========================
 
 app.get(
   "/admin/council",
-  adminAuth,
-  async (req, res) => {
-
-    try {
-
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            designation,
-            description,
-            image,
-            created_at
-          FROM council_members
-          ORDER BY id ASC
-        `);
-
-      res.json(rows);
-
-    } catch (err) {
-
-      console.error(
-        "Get council error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load council members"
-      });
-    }
+  requireAdmin,
+  (req, res) => {
+    res.json(councilData);
   }
 );
 
-
 app.post(
   "/admin/council",
-  adminAuth,
-  async (req, res) => {
-
-    const {
-      name,
-      designation,
-      description,
-      image
-    } = req.body;
+  requireAdmin,
+  (req, res) => {
+    const { name, designation, description, image } =
+      req.body;
 
     if (!name || !designation || !image) {
       return res.status(400).json({
-        message:
-          "Name, designation and image are required"
+        message: "Name, designation and image required"
       });
     }
 
-    try {
+    const item = {
+      id: councilId++,
+      name,
+      designation,
+      description: description || "",
+      image
+    };
 
-      await db.promise().query(
-        `
-        INSERT INTO council_members
-        (
-          name,
-          designation,
-          description,
-          image
-        )
-        VALUES (?, ?, ?, ?)
-        `,
-        [
-          name.trim(),
-          designation.trim(),
-          description || "",
-          image.trim()
-        ]
-      );
+    councilData.push(item);
 
-      res.json({
-        message:
-          "Council member added successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Add council error:",
-        err
-      );
-
-      res.status(500).json({
-        message:
-          "Could not add council member"
-      });
-    }
+    res.json({
+      success: true,
+      message: "Council member added",
+      data: item
+    });
   }
 );
-
 
 app.put(
   "/admin/council/:id",
-  adminAuth,
-  async (req, res) => {
+  requireAdmin,
+  (req, res) => {
+    const id = Number(req.params.id);
 
-    const {
-      name,
-      designation,
-      description,
-      image
-    } = req.body;
+    const index = councilData.findIndex(
+      item => item.id === id
+    );
 
-    try {
-
-      const [result] =
-        await db.promise().query(
-          `
-          UPDATE council_members
-          SET
-            name = ?,
-            designation = ?,
-            description = ?,
-            image = ?
-          WHERE id = ?
-          `,
-          [
-            name,
-            designation,
-            description || "",
-            image,
-            req.params.id
-          ]
-        );
-
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message:
-            "Council member not found"
-        });
-      }
-
-      res.json({
-        message:
-          "Council member updated successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Update council error:",
-        err
-      );
-
-      res.status(500).json({
-        message:
-          "Could not update council member"
+    if (index === -1) {
+      return res.status(404).json({
+        message: "Council member not found"
       });
     }
+
+    councilData[index] = {
+      ...councilData[index],
+      ...req.body,
+      id
+    };
+
+    res.json({
+      success: true,
+      message: "Council member updated"
+    });
   }
 );
-
 
 app.delete(
   "/admin/council/:id",
-  adminAuth,
-  async (req, res) => {
+  requireAdmin,
+  (req, res) => {
+    const id = Number(req.params.id);
 
-    try {
+    const oldLength = councilData.length;
 
-      const [result] =
-        await db.promise().query(
-          `
-          DELETE FROM council_members
-          WHERE id = ?
-          `,
-          [req.params.id]
-        );
+    councilData = councilData.filter(
+      item => item.id !== id
+    );
 
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message:
-            "Council member not found"
-        });
-      }
-
-      res.json({
-        message:
-          "Council member deleted successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Delete council error:",
-        err
-      );
-
-      res.status(500).json({
-        message:
-          "Could not delete council member"
+    if (councilData.length === oldLength) {
+      return res.status(404).json({
+        message: "Council member not found"
       });
     }
+
+    res.json({
+      success: true,
+      message: "Council member deleted"
+    });
   }
 );
 
+// =========================
+// PUBLIC COUNCIL LIST
+// =========================
 
-/* =========================================================
-   ADMIN - EVENTS
-========================================================= */
+app.get("/api/public/council", (req, res) => {
+  res.json(councilData);
+});
+
+// =========================
+// ADMIN EVENTS
+// =========================
 
 app.get(
   "/admin/events",
-  adminAuth,
+  requireAdmin,
   async (req, res) => {
-
     try {
+      const { data, error } = await supabase
+        .from("club_events")
+        .select("*")
+        .order("created_at", {
+          ascending: false
+        });
 
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            DATE_FORMAT(
-              event_date,
-              '%Y-%m-%d'
-            ) AS event_date,
-            venue,
-            event_time,
-            team_info,
-            details_url,
-            description,
-            image,
-            created_at
-          FROM club_events
-          ORDER BY id ASC
-        `);
+      if (error) throw error;
 
-      res.json(rows);
+      res.json(data.map(mapEvent));
 
-    } catch (err) {
-
-      console.error(
-        "Get events error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load events"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
   }
 );
 
-
 app.post(
   "/admin/events",
-  adminAuth,
+  requireAdmin,
   async (req, res) => {
-
-    const {
-      name,
-      event_date,
-      venue,
-      event_time,
-      team_info,
-      details_url,
-      description,
-      image
-    } = req.body;
-
-    if (!name || !venue || !image) {
-      return res.status(400).json({
-        message:
-          "Event name, venue and image are required"
-      });
-    }
-
     try {
+      const {
+        name,
+        event_date,
+        venue,
+        event_time,
+        team_info,
+        details_url,
+        description,
+        image
+      } = req.body;
 
-      await db.promise().query(
-        `
-        INSERT INTO club_events
-        (
-          name,
-          event_date,
+      if (!name || !venue || !image) {
+        return res.status(400).json({
+          message: "Event name, venue and image required"
+        });
+      }
+
+      const { data, error } = await supabase
+        .from("club_events")
+        .insert({
+          event_name: name,
+          event_date: event_date || null,
           venue,
-          event_time,
-          team_info,
-          details_url,
-          description,
-          image
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `,
-        [
-          name.trim(),
-          event_date || null,
-          venue.trim(),
-          event_time || "",
-          team_info || "",
-          details_url || "",
-          description || "",
-          image.trim()
-        ]
-      );
+          event_time: event_time || null,
+          team_info: team_info || null,
+          details_url: details_url || null,
+          description: description || null,
+          image_url: image
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
 
       res.json({
-        message: "Event added successfully"
+        success: true,
+        message: "Event added",
+        data: mapEvent(data)
       });
 
-    } catch (err) {
-
-      console.error(
-        "Add event error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not add event"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
   }
 );
-
 
 app.put(
   "/admin/events/:id",
-  adminAuth,
+  requireAdmin,
   async (req, res) => {
-
-    const {
-      name,
-      event_date,
-      venue,
-      event_time,
-      team_info,
-      details_url,
-      description,
-      image
-    } = req.body;
-
     try {
+      const {
+        name,
+        event_date,
+        venue,
+        event_time,
+        team_info,
+        details_url,
+        description,
+        image
+      } = req.body;
 
-      const [result] =
-        await db.promise().query(
-          `
-          UPDATE club_events
-          SET
-            name = ?,
-            event_date = ?,
-            venue = ?,
-            event_time = ?,
-            team_info = ?,
-            details_url = ?,
-            description = ?,
-            image = ?
-          WHERE id = ?
-          `,
-          [
-            name,
-            event_date || null,
-            venue,
-            event_time || "",
-            team_info || "",
-            details_url || "",
-            description || "",
-            image,
-            req.params.id
-          ]
-        );
+      const { data, error } = await supabase
+        .from("club_events")
+        .update({
+          event_name: name,
+          event_date: event_date || null,
+          venue,
+          event_time: event_time || null,
+          team_info: team_info || null,
+          details_url: details_url || null,
+          description: description || null,
+          image_url: image
+        })
+        .eq("id", req.params.id)
+        .select()
+        .single();
 
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message: "Event not found"
-        });
-      }
+      if (error) throw error;
 
       res.json({
-        message: "Event updated successfully"
+        success: true,
+        message: "Event updated",
+        data: mapEvent(data)
       });
 
-    } catch (err) {
-
-      console.error(
-        "Update event error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not update event"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
   }
 );
-
 
 app.delete(
   "/admin/events/:id",
-  adminAuth,
+  requireAdmin,
   async (req, res) => {
-
     try {
+      const { error } = await supabase
+        .from("club_events")
+        .delete()
+        .eq("id", req.params.id);
 
-      const [result] =
-        await db.promise().query(
-          `
-          DELETE FROM club_events
-          WHERE id = ?
-          `,
-          [req.params.id]
-        );
-
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message: "Event not found"
-        });
-      }
+      if (error) throw error;
 
       res.json({
-        message: "Event deleted successfully"
+        success: true,
+        message: "Event deleted"
       });
 
-    } catch (err) {
-
-      console.error(
-        "Delete event error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not delete event"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
   }
 );
 
-
-/* =========================================================
-   ADMIN - FEEDBACK
-========================================================= */
-
-app.get(
-  "/admin/feedback",
-  adminAuth,
-  async (req, res) => {
-
-    try {
-
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            register_number,
-            message,
-            created_at
-          FROM feedback
-          ORDER BY id DESC
-        `);
-
-      res.json(rows);
-
-    } catch (err) {
-
-      console.error(
-        "Get feedback error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load feedback"
-      });
-    }
-  }
-);
-
-
-app.delete(
-  "/admin/feedback/:id",
-  adminAuth,
-  async (req, res) => {
-
-    try {
-
-      const [result] =
-        await db.promise().query(
-          `
-          DELETE FROM feedback
-          WHERE id = ?
-          `,
-          [req.params.id]
-        );
-
-      if (!result.affectedRows) {
-        return res.status(404).json({
-          message: "Feedback not found"
-        });
-      }
-
-      res.json({
-        message: "Feedback deleted successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Delete feedback error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not delete feedback"
-      });
-    }
-  }
-);
-
-
-/* =========================================================
-   ADMIN - STUDENTS
-========================================================= */
-
-app.get(
-  "/admin/students",
-  adminAuth,
-  async (req, res) => {
-
-    try {
-
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            register_number,
-            batch,
-            domain,
-            created_at
-          FROM students
-          ORDER BY id DESC
-        `);
-
-      res.json(rows);
-
-    } catch (err) {
-
-      console.error(
-        "Get students error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load students"
-      });
-    }
-  }
-);
-
-
-/* =========================================================
-   PUBLIC STAFF API
-========================================================= */
-
-app.get(
-  "/api/public/staff",
-  async (req, res) => {
-
-    try {
-
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            designation,
-            qualification,
-            description,
-            image
-          FROM staff
-          ORDER BY id ASC
-        `);
-
-      res.json(rows);
-
-    } catch (err) {
-
-      console.error(
-        "Public staff error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load staff"
-      });
-    }
-  }
-);
-
-
-/* =========================================================
-   PUBLIC COUNCIL API
-========================================================= */
-
-app.get(
-  "/api/public/council",
-  async (req, res) => {
-
-    try {
-
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            designation,
-            description,
-            image
-          FROM council_members
-          ORDER BY id ASC
-        `);
-
-      res.json(rows);
-
-    } catch (err) {
-
-      console.error(
-        "Public council error:",
-        err
-      );
-
-      res.status(500).json({
-        message:
-          "Could not load council members"
-      });
-    }
-  }
-);
-
-
-/* =========================================================
-   PUBLIC EVENTS API
-========================================================= */
+// =========================
+// PUBLIC EVENTS
+// =========================
 
 app.get(
   "/api/public/events",
   async (req, res) => {
-
     try {
+      const { data, error } = await supabase
+        .from("club_events")
+        .select("*")
+        .order("event_date", {
+          ascending: true,
+          nullsFirst: false
+        });
 
-      const [rows] =
-        await db.promise().query(`
-          SELECT
-            id,
-            name,
-            DATE_FORMAT(
-              event_date,
-              '%Y-%m-%d'
-            ) AS event_date,
-            venue,
-            event_time,
-            team_info,
-            details_url,
-            description,
-            image
-          FROM club_events
-          ORDER BY id ASC
-        `);
+      if (error) throw error;
 
-      res.json(rows);
+      res.json(data.map(mapEvent));
 
-    } catch (err) {
-
-      console.error(
-        "Public events error:",
-        err
-      );
-
-      res.status(500).json({
-        message: "Could not load events"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
   }
 );
 
+// =========================
+// PUBLIC STAFF AND COUNCIL
+// =========================
 
-/* =========================================================
-   FEEDBACK FROM WEBSITE
-========================================================= */
+app.get("/api/public/staff", (req, res) => {
+  res.json(staffData);
+});
 
-app.post(
-  "/feedback",
+app.get("/api/public/council", (req, res) => {
+  res.json(councilData);
+});
+
+// =========================
+// ADMIN FEEDBACK
+// =========================
+
+app.get(
+  "/admin/feedback",
+  requireAdmin,
   async (req, res) => {
+    try {
+      const { data, error } = await supabase
+        .from("feedback")
+        .select("*")
+        .order("created_at", {
+          ascending: false
+        });
 
+      if (error) throw error;
+
+      res.json(
+        data.map(row => ({
+          id: row.id,
+          name: row.student_name,
+          register_number: row.register_number,
+          message: row.message,
+          created_at: row.created_at
+        }))
+      );
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+app.delete(
+  "/admin/feedback/:id",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const { error } = await supabase
+        .from("feedback")
+        .delete()
+        .eq("id", req.params.id);
+
+      if (error) throw error;
+
+      res.json({
+        success: true,
+        message: "Feedback deleted"
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// =========================
+// ADMIN STUDENTS
+// =========================
+
+app.get(
+  "/admin/students",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const { data, error } = await supabase
+        .from("students")
+        .select("*")
+        .order("created_at", {
+          ascending: false
+        });
+
+      if (error) throw error;
+
+      res.json(data.map(mapStudent));
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// =========================
+// STUDENT REGISTRATION
+// =========================
+
+app.post("/register", async (req, res) => {
+  try {
     const {
       name,
-      registerNumber,
-      message
+      batch,
+      domain,
+      registerNumber
     } = req.body;
-
-    if (!name || !message) {
-      return res.status(400).json({
-        message:
-          "Name and message are required"
-      });
-    }
-
-    try {
-
-      await db.promise().query(
-        `
-        INSERT INTO feedback
-        (
-          name,
-          register_number,
-          message
-        )
-        VALUES (?, ?, ?)
-        `,
-        [
-          name.trim(),
-          registerNumber || "",
-          message.trim()
-        ]
-      );
-
-      res.json({
-        message:
-          "Feedback submitted successfully"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Feedback error:",
-        err
-      );
-
-      res.status(500).json({
-        message:
-          "Feedback submission failed"
-      });
-    }
-  }
-);
-
-
-/* =========================================================
-   ANALYTICS TRACKING
-========================================================= */
-
-app.post(
-  "/api/analytics/track",
-  async (req, res) => {
-
-    const visitorId =
-      String(
-        req.body.visitorId || ""
-      ).trim();
-
-    const page =
-      String(
-        req.body.page || "/"
-      ).trim();
-
-    if (!visitorId) {
-      return res.status(400).json({
-        message: "Visitor ID is required"
-      });
-    }
-
-    try {
-
-      await db.promise().query(
-        `
-        INSERT INTO analytics_views
-        (
-          visitor_id,
-          page
-        )
-        VALUES (?, ?)
-        `,
-        [
-          visitorId,
-          page
-        ]
-      );
-
-      res.json({
-        message: "Tracked"
-      });
-
-    } catch (err) {
-
-      console.error(
-        "Analytics tracking error:",
-        err
-      );
-
-      res.status(500).json({
-        message:
-          "Analytics tracking failed"
-      });
-    }
-  }
-);
-
-
-/* =========================================================
-   STUDENT BATCH HELPER
-========================================================= */
-
-function isBatchExpired(batch) {
-
-  const expiry =
-    new Date(
-      EXPIRY_DATE[batch] +
-      "T23:59:59"
-    );
-
-  return new Date() > expiry;
-}
-
-// ==========================================
-// FEEDBACK
-// Save contact page feedback
-// ==========================================
-
-app.post("/feedback", (req, res) => {
-
-    const name = String(req.body.name || "").trim();
-
-    const registerNumber =
-        String(req.body.registerNumber || "").trim();
-
-    const message =
-        String(req.body.message || "").trim();
-
-    // REQUIRED FIELD CHECK
-    if (!name || !registerNumber || !message) {
-
-        return res.status(400).json({
-            success: false,
-            message: "Name, Register Number and Message are required"
-        });
-    }
-
-    const sql = `
-        INSERT INTO feedback
-        (
-            name,
-            register_number,
-            message
-        )
-        VALUES (?, ?, ?)
-    `;
-
-    db.query(
-        sql,
-        [
-            name,
-            registerNumber,
-            message
-        ],
-        (err, result) => {
-
-            if (err) {
-
-                console.error(
-                    "❌ Feedback save error:",
-                    err
-                );
-
-                return res.status(500).json({
-                    success: false,
-                    message: "Could not save feedback"
-                });
-            }
-
-            console.log(
-                "✅ Feedback saved:",
-                result.insertId
-            );
-
-            res.status(201).json({
-                success: true,
-                message: "Feedback submitted successfully",
-                id: result.insertId
-            });
-        }
-    );
-});
-/* =========================================================
-   REGISTER STUDENT
-========================================================= */
-
-app.post(
-  "/register",
-  (req, res) => {
-
-    let {
-      name = "",
-      batch = "",
-      domain = "",
-      registerNumber = ""
-    } = req.body;
-
-    name = name.trim();
-    batch = batch.trim();
-    domain = domain.trim().toUpperCase();
-    registerNumber =
-      registerNumber.trim();
-
 
     if (
       !name ||
@@ -1441,11 +771,9 @@ app.post(
       !registerNumber
     ) {
       return res.status(400).json({
-        message:
-          "All student details are required"
+        message: "All fields are required"
       });
     }
-
 
     if (!BATCHES.includes(batch)) {
       return res.status(400).json({
@@ -1453,303 +781,147 @@ app.post(
       });
     }
 
-
-    if (!PREFIX[domain]) {
+    if (isBatchExpired(batch)) {
       return res.status(400).json({
-        message: "Invalid domain"
+        message: "This batch registration has expired"
       });
     }
 
+    const domainKey = domain.toUpperCase().trim();
+    const prefix = PREFIX[domainKey];
 
-    const requiredPrefix =
-      PREFIX[domain];
-
+    if (!prefix) {
+      return res.status(400).json({
+        message: "Invalid department"
+      });
+    }
 
     if (
       !registerNumber
         .toLowerCase()
-        .startsWith(
-          requiredPrefix.toLowerCase()
-        )
+        .startsWith(prefix)
     ) {
       return res.status(400).json({
-        message:
-          `Register number must start with ${requiredPrefix}`
+        message: "Register number does not match department"
       });
     }
 
+    const { data: existing, error: findError } =
+      await supabase
+        .from("students")
+        .select("*")
+        .eq("register_number", registerNumber.trim())
+        .maybeSingle();
 
-    const checkSql = `
-      SELECT *
-      FROM students
-      WHERE LOWER(register_number)
-        = LOWER(?)
-        AND batch = ?
-      LIMIT 1
-    `;
+    if (findError) throw findError;
 
-
-    db.query(
-      checkSql,
-      [
-        registerNumber,
-        batch
-      ],
-      (err, results) => {
-
-        if (err) {
-
-          console.error(
-            "Registration check error:",
-            err
-          );
-
-          return res.status(500).json({
-            message:
-              "Database error"
-          });
-        }
-
-
-        if (results.length > 0) {
-
-          const student =
-            results[0];
-
-
-          if (
-            student.name
-              .trim()
-              .toLowerCase() ===
-              name.toLowerCase() &&
-            student.domain
-              .toUpperCase() ===
-              domain
-          ) {
-
-            return res.json({
-              message:
-                "Student already registered. You can login now."
-            });
-          }
-
-
-          return res.status(409).json({
-            message:
-              "This register number already belongs to another student in this batch."
-          });
-        }
-
-
-        const qrToken =
-          crypto
-            .randomBytes(24)
-            .toString("hex");
-
-
-        const insertSql = `
-          INSERT INTO students
-          (
-            name,
-            register_number,
-            batch,
-            domain,
-            qr_token
-          )
-          VALUES (?, ?, ?, ?, ?)
-        `;
-
-
-        db.query(
-          insertSql,
-          [
-            name,
-            registerNumber,
-            batch,
-            domain,
-            qrToken
-          ],
-          (insertErr) => {
-
-            if (insertErr) {
-
-              console.error(
-                "Student registration error:",
-                insertErr
-              );
-
-              return res.status(500).json({
-                message:
-                  "Registration failed"
-              });
-            }
-
-
-            return res.json({
-              message:
-                "Registration submitted successfully"
-            });
-          }
-        );
-      }
-    );
-  }
-);
-
-
-/* =========================================================
-   STUDENT LOGIN
-========================================================= */
-
-app.post(
-  "/login",
-  (req, res) => {
-
-    let {
-      name = "",
-      batch = "",
-      registerNumber = ""
-    } = req.body;
-
-    name = name.trim();
-    batch = batch.trim();
-    registerNumber =
-      registerNumber.trim();
-
-
-    if (
-      !name ||
-      !batch ||
-      !registerNumber
-    ) {
-      return res.status(400).json({
-        message:
-          "Name, Batch and Register Number are required"
-      });
-    }
-
-
-    if (!BATCHES.includes(batch)) {
-      return res.status(400).json({
-        message:
-          "Invalid batch selected"
-      });
-    }
-
-
-    const sql = `
-      SELECT
-        name,
-        register_number,
-        batch,
-        domain,
-        qr_token
-      FROM students
-      WHERE LOWER(register_number)
-        = LOWER(?)
-        AND batch = ?
-      LIMIT 1
-    `;
-
-
-    db.query(
-      sql,
-      [
-        registerNumber,
-        batch
-      ],
-      (err, results) => {
-
-        if (err) {
-
-          console.error(
-            "Login error:",
-            err
-          );
-
-          return res.status(500).json({
-            message:
-              "Login failed"
-          });
-        }
-
-
-        if (results.length === 0) {
-
-          return res.status(401).json({
-            message:
-              "Invalid Name, Batch or Register Number"
-          });
-        }
-
-
-        const student =
-          results[0];
-
-
-        if (
-          student.name
-            .trim()
-            .toLowerCase() !==
-          name.toLowerCase()
-        ) {
-
-          return res.status(401).json({
-            message:
-              "Invalid Name, Batch or Register Number"
-          });
-        }
-
-
-        if (
-          isBatchExpired(batch)
-        ) {
-
-          return res.status(403).json({
-            expired: true,
-            message:
-              `Your batch (${batch}) login validity has expired.`
-          });
-        }
-
-
-        return res.json({
-
-          message:
-            "Login successful",
-
-          participant: {
-
-            name:
-              student.name,
-
-            registerNumber:
-              student.register_number,
-
-            batch:
-              student.batch,
-
-            domain:
-              student.domain,
-
-            qrToken:
-              student.qr_token
-          }
+    if (existing) {
+      if (
+        existing.full_name.toLowerCase() === name.trim().toLowerCase() &&
+        existing.batch === batch &&
+        existing.department.toLowerCase() === domainKey.toLowerCase()
+      ) {
+        return res.status(409).json({
+          message: "You are already registered"
         });
       }
-    );
+
+      return res.status(409).json({
+        message: "Register number already exists"
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("students")
+      .insert({
+        full_name: name.trim(),
+        register_number: registerNumber.trim(),
+        batch,
+        department: domainKey
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    res.json({
+      success: true,
+      message: "Registration successful",
+      student: mapStudent(data)
+    });
+
+  } catch (error) {
+    sendError(res, error);
   }
-);
+});
 
+// =========================
+// STUDENT LOGIN
+// =========================
 
-/* =========================================================
-   EVENT ENROLLMENT
-========================================================= */
+app.post("/login", async (req, res) => {
+  try {
+    const {
+      name,
+      batch,
+      registerNumber
+    } = req.body;
 
-app.post(
-  "/event-enroll",
-  (req, res) => {
+    if (!name || !batch || !registerNumber) {
+      return res.status(400).json({
+        message: "All fields are required"
+      });
+    }
 
+    const { data, error } = await supabase
+      .from("students")
+      .select("*")
+      .eq("register_number", registerNumber.trim())
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (
+      !data ||
+      data.full_name.toLowerCase() !== name.trim().toLowerCase() ||
+      data.batch !== batch
+    ) {
+      return res.status(401).json({
+        message: "Invalid student details"
+      });
+    }
+
+    if (isBatchExpired(data.batch)) {
+      return res.status(403).json({
+        message: "Your batch access has expired"
+      });
+    }
+
+    const participant = {
+      name: data.full_name,
+      registerNumber: data.register_number,
+      batch: data.batch,
+      domain: data.department,
+      qrToken: data.qr_token
+    };
+
+    res.json({
+      success: true,
+      participant,
+      student: participant
+    });
+
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// =========================
+// EVENT ENROLLMENT
+// =========================
+
+app.post("/event-enroll", async (req, res) => {
+  try {
     const {
       qrToken,
       eventType,
@@ -1758,7 +930,6 @@ app.post(
       status,
       eventDate
     } = req.body;
-
 
     if (
       !qrToken ||
@@ -1769,216 +940,186 @@ app.post(
       !eventDate
     ) {
       return res.status(400).json({
-        message:
-          "All event details are required"
+        message: "All event details are required"
       });
     }
 
+    const { data: student, error: studentError } =
+      await supabase
+        .from("students")
+        .select("id")
+        .eq("qr_token", qrToken)
+        .maybeSingle();
 
-    const studentSql = `
-      SELECT id
-      FROM students
-      WHERE qr_token = ?
-      LIMIT 1
-    `;
+    if (studentError) throw studentError;
 
+    if (!student) {
+      return res.status(404).json({
+        message: "Student not found"
+      });
+    }
 
-    db.query(
-      studentSql,
-      [qrToken],
-      (err, results) => {
+    // Every participation is a separate record.
+    // The same student can participate in the same event
+    // on multiple dates.
 
-        if (err) {
+    const { data, error } = await supabase
+      .from("event_enrollments")
+      .insert({
+        student_id: student.id,
+        event_type: eventType,
+        venue,
+        event_name: participantEvent,
+        participation_status: status,
+        event_date: eventDate
+      })
+      .select()
+      .single();
 
-          console.error(
-            "Event student lookup error:",
-            err
-          );
+    if (error) throw error;
 
-          return res.status(500).json({
-            message:
-              "Database error"
-          });
-        }
+    res.json({
+      success: true,
+      message: "Event enrollment successful",
+      data: mapEnrollment(data)
+    });
 
-
-        if (results.length === 0) {
-
-          return res.status(401).json({
-            message:
-              "Invalid student session"
-          });
-        }
-
-
-        const studentId =
-          results[0].id;
-
-
-        const insertSql = `
-          INSERT INTO event_enrollments
-          (
-            student_id,
-            event_type,
-            venue,
-            participant_event,
-            status,
-            event_date
-          )
-          VALUES (?, ?, ?, ?, ?, ?)
-        `;
-
-
-        db.query(
-          insertSql,
-          [
-            studentId,
-            eventType,
-            venue,
-            participantEvent,
-            status,
-            eventDate
-          ],
-          (insertErr) => {
-
-            if (insertErr) {
-
-              console.error(
-                "Event enrollment error:",
-                insertErr
-              );
-
-              return res.status(500).json({
-                message:
-                  "Event enrollment failed"
-              });
-            }
-
-
-            return res.json({
-              message:
-                "Event enrollment submitted successfully"
-            });
-          }
-        );
-      }
-    );
+  } catch (error) {
+    sendError(res, error);
   }
-);
+});
 
-
-/* =========================================================
-   STUDENT PROFILE + EVENT HISTORY
-========================================================= */
+// =========================
+// STUDENT PROFILE
+// =========================
 
 app.get(
   "/api/student/:token",
-  (req, res) => {
+  async (req, res) => {
+    try {
+      const { data: student, error: studentError } =
+        await supabase
+          .from("students")
+          .select("*")
+          .eq("qr_token", req.params.token)
+          .maybeSingle();
 
-    const qrToken =
-      req.params.token;
+      if (studentError) throw studentError;
 
-
-    const studentSql = `
-      SELECT
-        id,
-        name,
-        register_number,
-        batch,
-        domain
-      FROM students
-      WHERE qr_token = ?
-      LIMIT 1
-    `;
-
-
-    db.query(
-      studentSql,
-      [qrToken],
-      (err, results) => {
-
-        if (err) {
-
-          console.error(
-            "Student profile error:",
-            err
-          );
-
-          return res.status(500).json({
-            message:
-              "Database error"
-          });
-        }
-
-
-        if (results.length === 0) {
-
-          return res.status(404).json({
-            message:
-              "Student not found"
-          });
-        }
-
-
-        const student =
-          results[0];
-
-
-        const eventSql = `
-          SELECT
-            event_type,
-            venue,
-            participant_event,
-            status,
-            event_date
-          FROM event_enrollments
-          WHERE student_id = ?
-          ORDER BY event_date ASC, id ASC
-        `;
-
-
-        db.query(
-          eventSql,
-          [student.id],
-          (eventErr, events) => {
-
-            if (eventErr) {
-
-              console.error(
-                "Event history error:",
-                eventErr
-              );
-
-              return res.status(500).json({
-                message:
-                  "Could not load event history"
-              });
-            }
-
-
-            return res.json({
-              student,
-              events
-            });
-          }
-        );
+      if (!student) {
+        return res.status(404).json({
+          message: "Student not found"
+        });
       }
-    );
+
+      const { data: enrollments, error: enrollmentError } =
+        await supabase
+          .from("event_enrollments")
+          .select("*")
+          .eq("student_id", student.id)
+          .order("event_date", {
+            ascending: false
+          });
+
+      if (enrollmentError) throw enrollmentError;
+
+      const studentInfo = {
+        ...mapStudent(student),
+        registerNumber: student.register_number,
+        qrToken: student.qr_token
+      };
+
+      const events = enrollments.map(mapEnrollment);
+
+      res.json({
+        ...studentInfo,
+        student: studentInfo,
+        events
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
   }
 );
 
+// =========================
+// FEEDBACK SUBMISSION
+// =========================
 
-/* =========================================================
-   SERVER START
-========================================================= */
+app.post("/feedback", async (req, res) => {
+  try {
+    const {
+      name,
+      registerNumber,
+      message
+    } = req.body;
 
-app.listen(
-  PORT,
-  () => {
+    if (!name || !message) {
+      return res.status(400).json({
+        message: "Name and message are required"
+      });
+    }
 
-    console.log(
-      `🚀 Server running on http://localhost:${PORT}`
-    );
+    const { data, error } = await supabase
+      .from("feedback")
+      .insert({
+        student_name: name.trim(),
+        register_number: registerNumber || null,
+        message: message.trim()
+      })
+      .select()
+      .single();
 
+    if (error) throw error;
+
+    res.json({
+      success: true,
+      message: "Feedback submitted successfully",
+      data
+    });
+
+  } catch (error) {
+    sendError(res, error);
   }
-);
+});
+
+// =========================
+// ANALYTICS TRACKING PLACEHOLDER
+// =========================
+
+app.post("/api/analytics/track", (req, res) => {
+  // Page-view database storage is not configured yet.
+  res.json({
+    success: true,
+    tracked: false
+  });
+});
+
+// =========================
+// STATIC WEBSITE FILES
+// =========================
+
+app.use(express.static(ROOT, {
+  dotfiles: "deny"
+}));
+
+// =========================
+// ERROR HANDLER
+// =========================
+
+app.use((err, req, res, next) => {
+  console.error(err);
+
+  res.status(500).json({
+    message: "Internal server error"
+  });
+});
+
+// =========================
+// START SERVER
+// =========================
+
+app.listen(PORT, () => {
+  console.log(`MI Club server running at http://localhost:${PORT}`);
+});
