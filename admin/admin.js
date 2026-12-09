@@ -890,12 +890,12 @@ async function events() {
                   Edit
                 </button>
 
-                <button
-                  class="btn del"
-                  onclick="del('events', ${r.id})"
-                >
-                  Delete
-                </button>
+                  <button
+                    class="btn del"
+                    onclick="del('events', '${r.id}')"
+                   >
+                    Delete
+                  </button>
 
               </div>
 
