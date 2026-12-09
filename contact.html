@@ -19,7 +19,7 @@
 
       body {
         font-family: Arial, sans-serif;
-        color: #171717;
+        color: #efefef;
 
         background:
           radial-gradient(circle at 10% 20%, #d9faff, transparent 35%),
@@ -37,7 +37,7 @@
         display: flex;
         align-items: center;
 
-        background: rgba(255, 255, 255, 0.75);
+        background: rgb(251, 252, 251);
 
         border-bottom: 1px solid #e5e5e5;
 
@@ -74,7 +74,7 @@
       .nav-links a {
         text-decoration: none;
 
-        color: #171717;
+        color: #f8f8f8;
 
         font-size: 15px;
 
@@ -222,13 +222,13 @@
       .contact-card p {
         font-size: 14px;
 
-        color: #666;
+        color: #090606;
 
         line-height: 1.5;
       }
 
       .contact-card a {
-        color: #666;
+        color: #727070;
 
         text-decoration: none;
       }
@@ -289,7 +289,7 @@
 
         font-size: 14px;
 
-        background: rgba(255, 255, 255, 0.85);
+        background: rgba(230, 226, 226, 0.85);
       }
 
       .message-form input:focus,
@@ -312,11 +312,11 @@
 
         border-radius: 7px;
 
-        background: #251a63;
+        background: #15a8ec;
 
-        color: white;
+        color: rgb(254, 254, 255);
 
-        font-size: 14px;
+        font-size: 18px;
 
         cursor: pointer;
 
@@ -324,7 +324,7 @@
       }
 
       .send-btn:hover {
-        background: #231665;
+        background: #15a8ec;
 
         transform: translateY(-2px);
       }
@@ -342,7 +342,7 @@
 
         line-height: 1.55;
 
-        color: #171717;
+        color: #ffffff;
 
         margin-bottom: 20px;
       }
@@ -383,17 +383,17 @@
 
       footer {
         width: 100%;
-
         margin: 0;
 
         background: linear-gradient(
           120deg,
-          #d895e6 0%,
-          #ee92da 50%,
-          #8a407b 100%
+          #061a3a 0%,
+          #082b60 50%,
+          #020d20 100%
         );
 
-        border-top: 1px solid rgba(231, 230, 238, 0.12);
+        border-top: 1px solid rgba(0, 153, 255, 0.5);
+        box-shadow: 0 -5px 25px rgba(0, 102, 255, 0.2);
       }
 
       .footer-container {
@@ -711,7 +711,7 @@
 
         color: #d4d6e1;
 
-        font-size: 18px;
+        font-size: 20px;
         font-weight: 500;
 
         white-space: nowrap;
@@ -731,30 +731,43 @@
 
       .signin {
         flex-shrink: 0;
-
         text-decoration: none;
 
-        background: #35247b;
+        background: linear-gradient(135deg, #8bcff2, #8c83e8);
         color: #ffffff;
 
-        padding: 12px 23px;
-
-        border-radius: 8px;
+        padding: 13px 30px;
+        border-radius: 50px;
 
         font-size: 15px;
-        font-weight: 500;
+        font-weight: 700;
+        letter-spacing: 0.4px;
 
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
 
-        transition: 0.3s ease;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+
+        box-shadow:
+          0 5px 15px rgba(86, 62, 217, 0.2),
+          inset 0 2px 5px rgba(255, 255, 255, 0.3);
+
+        transition: all 0.35s ease;
       }
 
       .signin:hover {
-        background: #1d70e5;
-        transform: translateY(-2px);
+        background: linear-gradient(135deg, #70c8ee, #7568d9);
+        color: #ffffff;
 
-        box-shadow: 0 6px 18px rgba(29, 112, 229, 0.25);
+        transform: translateY(-3px) scale(1.04);
+
+        box-shadow:
+          0 9px 22px rgba(86, 62, 217, 0.3),
+          0 0 12px rgba(139, 207, 242, 0.5);
       }
+
       /* FULL SCREEN IMAGE BACKGROUND */
       .image-background {
         position: fixed;
@@ -785,7 +798,10 @@
   <body>
     <!-- FULL SCREEN IMAGE BACKGROUND -->
     <div class="image-background">
-      <img src="images/1.png" alt="Background" />
+      <img
+        src="https://ik.imagekit.io/b8x4oexr9/college-website/images/1.png"
+        alt="Background"
+      />
       <div class="image-overlay"></div>
     </div>
 
@@ -794,11 +810,17 @@
         <!-- LEFT : TWO LOGOS -->
         <div class="navbar-logos">
           <div class="navbar-logo">
-            <img src="images/mcwlogo.png" alt="College Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/mcwlogo.png"
+              alt="College Logo"
+            />
           </div>
 
           <div class="navbar-logo">
-            <img src="images/logo3.png" alt="MI Club Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/logo3.png"
+              alt="MI Club Logo"
+            />
           </div>
         </div>
 
@@ -839,7 +861,7 @@
         <h3>Email</h3>
 
         <p>
-          <a href="mailto:yourmail@gmail.com"> yourmail@gmail.com </a>
+          <a href="csmcw01@gmail.com"> csmcw01@gmail.com </a>
         </p>
       </div>
 
@@ -851,7 +873,7 @@
         <h3>Phone</h3>
 
         <p>
-          <a href="tel:+919000000000"> +91 90000 00000 </a>
+          <a href="tel:98946 36960"> +91 98946 36960 </a>
         </p>
       </div>
     </section>
@@ -921,6 +943,10 @@
 
           <a href="events.html"> Events </a>
 
+          <a href="staff.html">Faculties</a>
+
+          <a href="council.html">Council members</a>
+
           <a href="contact.html"> Contact </a>
         </div>
 
@@ -989,13 +1015,13 @@
               feedbackMsg.textContent =
                 "❌ " + (data.message || "Feedback submission failed");
 
-              feedbackMsg.style.color = "red";
+              feedbackMsg.style.color = "white";
               return;
             }
 
             feedbackMsg.textContent = "✅ Feedback submitted successfully!";
 
-            feedbackMsg.style.color = "green";
+            feedbackMsg.style.color = "white";
 
             document.getElementById("feedbackForm").reset();
           } catch (error) {

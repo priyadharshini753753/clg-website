@@ -174,32 +174,44 @@
    RIGHT SIDE - SIGN IN
 ========================================= */
 
-      .signin {
-        flex-shrink: 0;
+.signin {
+  flex-shrink: 0;
+  text-decoration: none;
 
-        text-decoration: none;
+  background: linear-gradient(135deg, #8bcff2, #8c83e8);
+  color: #ffffff;
 
-        background: #35247b;
-        color: #ffffff;
+  padding: 13px 30px;
+  border-radius: 50px;
 
-        padding: 12px 23px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
 
-        border-radius: 8px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 
-        font-size: 15px;
-        font-weight: 500;
+  border: 1px solid rgba(255, 255, 255, 0.45);
 
-        white-space: nowrap;
+  box-shadow:
+    0 5px 15px rgba(86, 62, 217, 0.2),
+    inset 0 2px 5px rgba(255, 255, 255, 0.3);
 
-        transition: 0.3s ease;
-      }
+  transition: all 0.35s ease;
+}
 
-      .signin:hover {
-        background: #1d70e5;
-        transform: translateY(-2px);
+.signin:hover {
+  background: linear-gradient(135deg, #70c8ee, #7568d9);
+  color: #ffffff;
 
-        box-shadow: 0 6px 18px rgba(29, 112, 229, 0.25);
-      }
+  transform: translateY(-3px) scale(1.04);
+
+  box-shadow:
+    0 9px 22px rgba(86, 62, 217, 0.3),
+    0 0 12px rgba(139, 207, 242, 0.5);
+}
 
       /* =========================================
    LOGO CIRCLE
@@ -255,6 +267,14 @@
 
       .events-section {
         padding: 22px 6% 80px;
+
+        font-family: Georgia, serif;
+
+        font-size: 48px;
+
+        color: #edecf2;
+
+        margin-bottom: 15px;
       }
 
       .events-title {
@@ -539,13 +559,20 @@
         background: rgba(255, 255, 255, 0.12);
         backdrop-filter: blur(2px);
       }
+
+            #admin-events-list {
+        display: contents;
+      } 
     </style>
   </head>
 
   <body>
     <!-- FULL SCREEN IMAGE BACKGROUND -->
     <div class="image-background">
-      <img src="images/1.png" alt="Background" />
+      <img
+        src="https://ik.imagekit.io/b8x4oexr9/college-website/images/1.png"
+        alt="Background"
+      />
       <div class="image-overlay"></div>
     </div>
 
@@ -554,11 +581,17 @@
         <!-- LEFT : TWO LOGOS -->
         <div class="navbar-logos">
           <div class="navbar-logo">
-            <img src="images/mcwlogo.png" alt="College Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/mcwlogo.png"
+              alt="College Logo"
+            />
           </div>
 
           <div class="navbar-logo">
-            <img src="images/logo3.png" alt="MI Club Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/logo3.png"
+              alt="MI Club Logo"
+            />
           </div>
         </div>
 
@@ -585,11 +618,12 @@
         <div class="event-card">
           <div class="event-banner quiz-banner">
             <img
-              src="images/Quiz.png.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/Quiz.png.png?updatedAt=1796710939419"
               class="event-img-one"
               alt="Quiz Event"
             />
-            <img src="images/quiz.png" class="event-img-two" alt="Quiz Event" />
+            <img src="https://ik.imagekit.io/b8x4oexr9/college-website/images/quiz.png?updatedAt=1796710953614" class="event-img-two" alt="Quiz Event" />
+            
           </div>
           <div class="event-content">
             <h2>𝑸𝑼𝑰𝒁</h2>
@@ -610,12 +644,12 @@
         <div class="event-card">
           <div class="event-banner debug-banner">
             <img
-              src="images/Debugging.png.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/Debugging.png.png?updatedAt=1796710955504"
               class="event-img-one"
               alt="Debugging Event"
             />
             <img
-              src="images/debug.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/debug.png?updatedAt=1796710963888"
               class="event-img-two"
               alt="Debugging Event"
             />
@@ -639,12 +673,12 @@
         <div class="event-card">
           <div class="event-banner paper-banner">
             <img
-              src="images/Paper Presentation.png.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/Paper%20Presentation.png.png?updatedAt=1796710962620"
               class="event-img-one"
               alt="Paper Presentation Event"
             />
             <img
-              src="images/ppt.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/ppt.png?updatedAt=1796710948767"
               class="event-img-two"
               alt="Paper Presentation Event"
             />
@@ -668,12 +702,12 @@
         <div class="event-card">
           <div class="event-banner code-banner">
             <img
-              src="images/Code Relay.png.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/Code%20Relay.png.png?updatedAt=1796710957148"
               class="event-img-one"
               alt="Code Relay Event"
             />
             <img
-              src="images/cd.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/cd.png?updatedAt=1796710963735"
               class="event-img-two"
               alt="Code Relay Event"
             />
@@ -697,12 +731,12 @@
         <div class="event-card">
           <div class="event-banner web-banner">
             <img
-              src="images/web&logo designing.png.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/web&logo%20designing.png.png?updatedAt=1796710962680"
               class="event-img-one"
               alt="Web Development and Logo Designing Event"
             />
             <img
-              src="images/web.png"
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/web.png?updatedAt=1796710966685"
               class="event-img-two"
               alt="Web Development and Logo Designing Event"
             />
@@ -720,14 +754,80 @@
             </div>
             <a href="webdesign.html" class="details-btn">Details</a>
           </div>
-        </div>
+
+             
       </div>
+       <div id="admin-events-list"></div>
+              </div> <!-- events-container closing -->
+        </div>
     </section>
 
-    <footer>
-      <h2>MI CLUB</h2>
-      <p>Mangayarkarasi College of Arts and Science for Women</p>
-      <p>Paravai, Madurai</p>
-    </footer>
+    
+
+    <script>
+      async function loadAdminEvents() {
+        const container = document.getElementById("admin-events-list");
+
+        try {
+          const response = await fetch("/api/public/events");
+
+          if (!response.ok) {
+            throw new Error("Unable to load events");
+          }
+
+          const events = await response.json();
+
+          container.innerHTML = "";
+
+          events.forEach((event) => {
+            const card = document.createElement("div");
+            card.className = "event-card";
+
+            const image = event.image || "";
+
+            card.innerHTML = `
+        <div class="event-banner">
+          <img src="${image}" alt="${event.name}"
+               onerror="this.style.display='none'">
+        </div>
+
+        <div class="event-content">
+          <h2>${event.name || "Event"}</h2>
+
+          <div class="event-info">
+            <span class="icon">⌖</span>
+            <span>${event.venue || "Venue not announced"}</span>
+          </div>
+
+          <div class="event-info">
+            <span class="icon">◷</span>
+            <span>${event.event_time || "Time not announced"}</span>
+          </div>
+
+          <div class="event-info">
+            <span class="icon">♧</span>
+            <span>${event.team_info || "Team details not announced"}</span>
+          </div>
+
+          <p>${event.description || ""}</p>
+
+          ${
+            event.details_url
+              ? `<a href="${event.details_url}" class="details-btn">Details</a>`
+              : ""
+          }
+        </div>
+      `;
+
+            container.appendChild(card);
+          });
+        } catch (error) {
+          console.error("Events loading error:", error);
+          container.innerHTML = "<p>Unable to load events.</p>";
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", loadAdminEvents);
+    </script>
   </body>
 </html>

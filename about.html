@@ -123,9 +123,9 @@
       .nav-links a {
         text-decoration: none;
 
-        color: #d4d6e1;
+        color: #fbfbfb;
 
-        font-size: 18px;
+        font-size: 20px;
         font-weight: 500;
 
         white-space: nowrap;
@@ -145,29 +145,41 @@
 
       .signin {
         flex-shrink: 0;
-
         text-decoration: none;
 
-        background: #35247b;
+        background: linear-gradient(135deg, #8bcff2, #8c83e8);
         color: #ffffff;
 
-        padding: 12px 23px;
-
-        border-radius: 8px;
+        padding: 13px 30px;
+        border-radius: 50px;
 
         font-size: 15px;
-        font-weight: 500;
+        font-weight: 700;
+        letter-spacing: 0.4px;
 
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
 
-        transition: 0.3s ease;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+
+        box-shadow:
+          0 5px 15px rgba(86, 62, 217, 0.2),
+          inset 0 2px 5px rgba(255, 255, 255, 0.3);
+
+        transition: all 0.35s ease;
       }
 
       .signin:hover {
-        background: #1d70e5;
-        transform: translateY(-2px);
+        background: linear-gradient(135deg, #70c8ee, #7568d9);
+        color: #ffffff;
 
-        box-shadow: 0 6px 18px rgba(29, 112, 229, 0.25);
+        transform: translateY(-3px) scale(1.04);
+
+        box-shadow:
+          0 9px 22px rgba(86, 62, 217, 0.3),
+          0 0 12px rgba(139, 207, 242, 0.5);
       }
       /* ================= PAGE TITLE ================= */
 
@@ -444,7 +456,10 @@
   <body>
     <!-- FULL SCREEN IMAGE BACKGROUND -->
     <div class="image-background">
-      <img src="images/1.png" alt="Background" />
+      <img
+        src="https://ik.imagekit.io/b8x4oexr9/college-website/images/1.png"
+        alt="Background"
+      />
       <div class="image-overlay"></div>
     </div>
 
@@ -455,11 +470,17 @@
         <!-- LEFT : TWO LOGOS -->
         <div class="navbar-logos">
           <div class="navbar-logo">
-            <img src="images/MCW.png" alt="College Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/mcwlogo.png"
+              alt="College Logo"
+            />
           </div>
 
           <div class="navbar-logo">
-            <img src="images/logo3.png" alt="MI Club Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/logo3.png"
+              alt="MI Club Logo"
+            />
           </div>
         </div>
 
@@ -482,11 +503,6 @@
 
     <section class="page-title">
       <h1>About Departments</h1>
-
-      <p>
-        Explore our departments, academic strengths, and the institution behind
-        MI CLUB.
-      </p>
     </section>
 
     <!-- =================================================
@@ -517,7 +533,10 @@
 
       <div class="department-image-box">
         <video class="department-video" muted playsinline preload="metadata">
-          <source src="images/CS vdo.mp4" type="video/mp4" />
+          <source
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/CS%20vdo.mp4"
+            type="video/mp4"
+          />
         </video>
       </div>
     </section>
@@ -532,7 +551,10 @@
 
       <div class="department-image-box">
         <video class="department-video" muted playsinline preload="metadata">
-          <source src="images/BCA vdo.mp4" type="video/mp4" />
+          <source
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/BCA%20vdo.mp4"
+            type="video/mp4"
+          />
         </video>
       </div>
 
@@ -584,7 +606,10 @@
 
       <div class="department-image-box">
         <video class="department-video" muted playsinline preload="metadata">
-          <source src="images/AI vdo.mp4" type="video/mp4" />
+          <source
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/AI%20vdo.mp4"
+            type="video/mp4"
+          />
         </video>
       </div>
     </section>
@@ -599,7 +624,10 @@
 
       <div class="department-image-box">
         <video class="department-video" muted playsinline preload="metadata">
-          <source src="images/DSA vdo.mp4" type="video/mp4" />
+          <source
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/DSA%20vdo.mp4"
+            type="video/mp4"
+          />
         </video>
       </div>
 

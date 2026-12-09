@@ -7,7 +7,7 @@
     <style>
       body {
         font-family: Arial;
-        background: linear-gradient(135deg, #d7f7fa, #f8f4fa, #e3eaff);
+        background: linear-gradient(135deg, #0f172a, #1e3a8a, #312e81);
         padding: 30px;
       }
       .box {
@@ -228,11 +228,10 @@
             !venue ||
             !participantEvent ||
             !status ||
-            !eventDate ||
-            !certificateFile
+            !eventDate
           ) {
             const msg = document.getElementById("msg");
-            msg.textContent = "❌ Please upload your certificate";
+            msg.textContent = "❌ Please fill all required event details.";
             msg.style.display = "block";
             msg.style.background = "#fff0f0";
             return;

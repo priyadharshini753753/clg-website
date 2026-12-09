@@ -10,7 +10,10 @@
   <body>
     <!-- FULL SCREEN IMAGE BACKGROUND -->
     <div class="image-background">
-      <img src="images/1.png" alt="Background" />
+      <img
+        src="https://ik.imagekit.io/b8x4oexr9/college-website/images/1.png"
+        alt="Background"
+      />
       <div class="image-overlay"></div>
     </div>
 
@@ -19,11 +22,17 @@
         <!-- LEFT : TWO LOGOS -->
         <div class="navbar-logos">
           <div class="navbar-logo">
-            <img src="images/mcwlogo.png" alt="College Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/mcwlogo.png"
+              alt="College Logo"
+            />
           </div>
 
           <div class="navbar-logo">
-            <img src="images/logo3.png" alt="MI Club Logo" />
+            <img
+              src="https://ik.imagekit.io/b8x4oexr9/college-website/images/logo3.png"
+              alt="MI Club Logo"
+            />
           </div>
         </div>
 
@@ -50,7 +59,10 @@
       <div class="members-container">
         <!-- Member 1 -->
         <div class="member-card">
-          <img src="images/member1 (2).png" alt="Council Member" />
+          <img
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/member1%20(2).png"
+            alt="Council Member"
+          />
 
           <div class="member-info">
             <h2>S.Lathifa</h2>
@@ -64,7 +76,10 @@
 
         <!-- Member 2 -->
         <div class="member-card">
-          <img src="images/member2 (2).png" alt="Council Member" />
+          <img
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/member2%20(2).png"
+            alt="Council Member"
+          />
 
           <div class="member-info">
             <h2>P. Priya dharshini</h2>
@@ -78,7 +93,10 @@
 
         <!-- Member 3 -->
         <div class="member-card">
-          <img src="images/member3 (2).png" alt="Council Member" />
+          <img
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/member3%20(2).png"
+            alt="Council Member"
+          />
 
           <div class="member-info">
             <h2>P. Jaya shree</h2>
@@ -92,7 +110,10 @@
 
         <!-- Member 4 -->
         <div class="member-card">
-          <img src="images/member4 (2).png" alt="Council Member" />
+          <img
+            src="https://ik.imagekit.io/b8x4oexr9/college-website/images/member4%20(2).png"
+            alt="Council Member"
+          />
 
           <div class="member-info">
             <h2>J. Kalpana</h2>
@@ -103,7 +124,54 @@
             </p>
           </div>
         </div>
+        <div id="admin-council-list" style="display: contents"></div>
       </div>
     </section>
+    <script>
+      async function loadAdminCouncil() {
+        const container = document.getElementById("admin-council-list");
+
+        try {
+          const response = await fetch("/api/public/council");
+
+          if (!response.ok) {
+            throw new Error("Failed to load council members");
+          }
+
+          const councilList = await response.json();
+
+          container.innerHTML = "";
+
+          councilList.forEach((member) => {
+            const card = document.createElement("div");
+            card.className = "member-card";
+
+            const img = document.createElement("img");
+            img.src = member.image;
+            img.alt = member.name;
+
+            const info = document.createElement("div");
+            info.className = "member-info";
+
+            const name = document.createElement("h2");
+            name.textContent = member.name;
+
+            const designation = document.createElement("h3");
+            designation.textContent = member.designation;
+
+            const description = document.createElement("p");
+            description.textContent = member.description || "";
+
+            info.append(name, designation, description);
+            card.append(img, info);
+            container.appendChild(card);
+          });
+        } catch (error) {
+          console.error("Council loading error:", error);
+        }
+      }
+
+      loadAdminCouncil();
+    </script>
   </body>
 </html>
