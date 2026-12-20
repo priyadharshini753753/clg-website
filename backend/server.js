@@ -33,12 +33,7 @@ const BATCHES = [
   "2026-2029"
 ];
 
-const PREFIX = {
-  CS: "c4s",
-  AI: "a3s",
-  BCA: "b2s",
-  DSA: "d6s"
-};
+const DOMAINS = ["CS", "AI", "BCA", "DSA"];
 
 const EXPIRY_DATE = {
   "2024-2027": "2027-05-29",
@@ -66,6 +61,15 @@ function isBatchExpired(batch) {
   if (!expiry) return true;
 
   return new Date() > new Date(expiry + "T23:59:59");
+}
+
+// Register number is typed fully by the student: no spaces, capital letters
+function normalizeRegisterNumber(value) {
+  return String(value ?? "").replace(/\s+/g, "").toUpperCase();
+}
+
+function isValidRegisterNumber(value) {
+  return /^[A-Z0-9]{4,20}$/.test(value);
 }
 
 function hashPassword(password) {
@@ -743,22 +747,19 @@ app.post("/register", async (req, res) => {
       });
     }
 
-    const domainKey = domain.toUpperCase().trim();
-    const prefix = PREFIX[domainKey];
+    const domainKey = String(domain).toUpperCase().trim();
 
-    if (!prefix) {
+    if (!DOMAINS.includes(domainKey)) {
       return res.status(400).json({
         message: "Invalid department"
       });
     }
 
-    if (
-      !registerNumber
-        .toLowerCase()
-        .startsWith(prefix)
-    ) {
+    const regNo = normalizeRegisterNumber(registerNumber);
+
+    if (!isValidRegisterNumber(regNo)) {
       return res.status(400).json({
-        message: "Register number does not match department"
+        message: "Enter a valid register number (letters and numbers only)"
       });
     }
 
@@ -766,7 +767,7 @@ app.post("/register", async (req, res) => {
       await supabase
         .from("students")
         .select("*")
-        .eq("register_number", registerNumber.trim())
+        .eq("register_number", regNo)
         .maybeSingle();
 
     if (findError) throw findError;
@@ -791,7 +792,7 @@ app.post("/register", async (req, res) => {
       .from("students")
       .insert({
         full_name: name.trim(),
-        register_number: registerNumber.trim(),
+        register_number: regNo,
         batch,
         department: domainKey,
         qr_token: crypto.randomBytes(16).toString("hex")
@@ -833,7 +834,7 @@ app.post("/login", async (req, res) => {
     const { data, error } = await supabase
       .from("students")
       .select("*")
-      .eq("register_number", registerNumber.trim())
+      .eq("register_number", normalizeRegisterNumber(registerNumber))
       .maybeSingle();
 
     if (error) throw error;
