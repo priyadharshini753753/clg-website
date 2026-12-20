@@ -48,14 +48,6 @@ const EXPIRY_DATE = {
 
 const adminTokens = new Set();
 
-// Staff and council are temporary.
-// They are NOT stored in Supabase.
-let staffData = [];
-let councilData = [];
-
-let staffId = 1;
-let councilId = 1;
-
 // =========================
 // HELPERS
 // =========================
@@ -229,12 +221,16 @@ app.get(
         students,
         enrollments,
         events,
-        feedback
+        feedback,
+        staff,
+        council
       ] = await Promise.all([
         getCount("students"),
         getCount("event_enrollments"),
         getCount("club_events"),
-        getCount("feedback")
+        getCount("feedback"),
+        getCount("staff_members"),
+        getCount("council_members")
       ]);
 
       // Page-view tracking has not been configured yet.
@@ -260,8 +256,8 @@ app.get(
         pageViews: 0,
         students,
         enrollments,
-        staff: staffData.length,
-        council: councilData.length,
+        staff,
+        council,
         events,
         feedback,
         daily
@@ -274,215 +270,184 @@ app.get(
 );
 
 // =========================
-// STAFF - TEMPORARY MEMORY
+// STAFF + COUNCIL (Supabase tables)
+// staff_members, council_members
 // =========================
 
-app.get(
-  "/admin/staff",
-  requireAdmin,
-  (req, res) => {
-    res.json(staffData);
-  }
-);
+function cleanText(value, max = 2000) {
+  return String(value ?? "").trim().slice(0, max);
+}
 
-app.post(
-  "/admin/staff",
-  requireAdmin,
-  (req, res) => {
-    const { name, designation, qualification, description, image } =
-      req.body;
+function parseId(value) {
+  const id = Number(value);
 
-    if (!name || !designation || !image) {
-      return res.status(400).json({
-        message: "Name, designation and image required"
-      });
-    }
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
 
+// One set of routes for both people lists
+function registerPeopleRoutes(table, adminPath, publicPath, label, hasQualification) {
+  function pickFields(body) {
     const item = {
-      id: staffId++,
-      name,
-      designation,
-      qualification: qualification || "",
-      description: description || "",
-      image
+      name: cleanText(body.name, 120),
+      designation: cleanText(body.designation, 120),
+      description: cleanText(body.description),
+      image: cleanText(body.image, 500)
     };
 
-    staffData.push(item);
-
-    res.json({
-      success: true,
-      message: "Staff added",
-      data: item
-    });
-  }
-);
-
-app.put(
-  "/admin/staff/:id",
-  requireAdmin,
-  (req, res) => {
-    const id = Number(req.params.id);
-
-    const index = staffData.findIndex(
-      item => item.id === id
-    );
-
-    if (index === -1) {
-      return res.status(404).json({
-        message: "Staff not found"
-      });
+    if (hasQualification) {
+      item.qualification = cleanText(body.qualification, 200);
     }
 
-    staffData[index] = {
-      ...staffData[index],
-      ...req.body,
-      id
-    };
-
-    res.json({
-      success: true,
-      message: "Staff updated"
-    });
+    return item;
   }
-);
 
-app.delete(
-  "/admin/staff/:id",
-  requireAdmin,
-  (req, res) => {
-    const id = Number(req.params.id);
+  app.get(adminPath, requireAdmin, async (req, res) => {
+    try {
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .order("id", { ascending: true });
 
-    const oldLength = staffData.length;
+      if (error) throw error;
 
-    staffData = staffData.filter(
-      item => item.id !== id
-    );
+      res.json(data);
 
-    if (staffData.length === oldLength) {
-      return res.status(404).json({
-        message: "Staff not found"
-      });
+    } catch (error) {
+      sendError(res, error);
     }
+  });
 
-    res.json({
-      success: true,
-      message: "Staff deleted"
-    });
-  }
+  app.post(adminPath, requireAdmin, async (req, res) => {
+    try {
+      const item = pickFields(req.body);
+
+      if (!item.name || !item.designation || !item.image) {
+        return res.status(400).json({
+          message: "Name, designation and image required"
+        });
+      }
+
+      const { data, error } = await supabase
+        .from(table)
+        .insert(item)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      res.json({
+        success: true,
+        message: label + " added",
+        data
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  app.put(adminPath + "/:id", requireAdmin, async (req, res) => {
+    try {
+      const id = parseId(req.params.id);
+
+      if (!id) {
+        return res.status(400).json({ message: "Invalid id" });
+      }
+
+      const item = pickFields(req.body);
+
+      if (!item.name || !item.designation || !item.image) {
+        return res.status(400).json({
+          message: "Name, designation and image required"
+        });
+      }
+
+      const { data, error } = await supabase
+        .from(table)
+        .update(item)
+        .eq("id", id)
+        .select()
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        return res.status(404).json({ message: label + " not found" });
+      }
+
+      res.json({
+        success: true,
+        message: label + " updated",
+        data
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  app.delete(adminPath + "/:id", requireAdmin, async (req, res) => {
+    try {
+      const id = parseId(req.params.id);
+
+      if (!id) {
+        return res.status(400).json({ message: "Invalid id" });
+      }
+
+      const { data, error } = await supabase
+        .from(table)
+        .delete()
+        .eq("id", id)
+        .select("id");
+
+      if (error) throw error;
+
+      if (!data || !data.length) {
+        return res.status(404).json({ message: label + " not found" });
+      }
+
+      res.json({
+        success: true,
+        message: label + " deleted"
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  app.get(publicPath, async (req, res) => {
+    try {
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .order("id", { ascending: true });
+
+      if (error) throw error;
+
+      res.json(data);
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+}
+
+registerPeopleRoutes(
+  "staff_members",
+  "/admin/staff",
+  "/api/public/staff",
+  "Staff",
+  true
 );
 
-// =========================
-// PUBLIC STAFF LIST
-// =========================
-
-app.get("/api/public/staff", (req, res) => {
-  res.json(staffData);
-});
-
-// =========================
-// COUNCIL - TEMPORARY MEMORY
-// =========================
-
-app.get(
+registerPeopleRoutes(
+  "council_members",
   "/admin/council",
-  requireAdmin,
-  (req, res) => {
-    res.json(councilData);
-  }
+  "/api/public/council",
+  "Council member",
+  false
 );
-
-app.post(
-  "/admin/council",
-  requireAdmin,
-  (req, res) => {
-    const { name, designation, description, image } =
-      req.body;
-
-    if (!name || !designation || !image) {
-      return res.status(400).json({
-        message: "Name, designation and image required"
-      });
-    }
-
-    const item = {
-      id: councilId++,
-      name,
-      designation,
-      description: description || "",
-      image
-    };
-
-    councilData.push(item);
-
-    res.json({
-      success: true,
-      message: "Council member added",
-      data: item
-    });
-  }
-);
-
-app.put(
-  "/admin/council/:id",
-  requireAdmin,
-  (req, res) => {
-    const id = Number(req.params.id);
-
-    const index = councilData.findIndex(
-      item => item.id === id
-    );
-
-    if (index === -1) {
-      return res.status(404).json({
-        message: "Council member not found"
-      });
-    }
-
-    councilData[index] = {
-      ...councilData[index],
-      ...req.body,
-      id
-    };
-
-    res.json({
-      success: true,
-      message: "Council member updated"
-    });
-  }
-);
-
-app.delete(
-  "/admin/council/:id",
-  requireAdmin,
-  (req, res) => {
-    const id = Number(req.params.id);
-
-    const oldLength = councilData.length;
-
-    councilData = councilData.filter(
-      item => item.id !== id
-    );
-
-    if (councilData.length === oldLength) {
-      return res.status(404).json({
-        message: "Council member not found"
-      });
-    }
-
-    res.json({
-      success: true,
-      message: "Council member deleted"
-    });
-  }
-);
-
-// =========================
-// PUBLIC COUNCIL LIST
-// =========================
-
-app.get("/api/public/council", (req, res) => {
-  res.json(councilData);
-});
 
 // =========================
 // ADMIN EVENTS
@@ -644,6 +609,9 @@ app.get(
         .order("event_date", {
           ascending: true,
           nullsFirst: false
+        })
+        .order("created_at", {
+          ascending: true
         });
 
       if (error) throw error;
@@ -655,18 +623,6 @@ app.get(
     }
   }
 );
-
-// =========================
-// PUBLIC STAFF AND COUNCIL
-// =========================
-
-app.get("/api/public/staff", (req, res) => {
-  res.json(staffData);
-});
-
-app.get("/api/public/council", (req, res) => {
-  res.json(councilData);
-});
 
 // =========================
 // ADMIN FEEDBACK
@@ -1089,6 +1045,109 @@ app.post("/staff/login", async (req, res) => {
     res.json({
       success: true,
       staff: { id: data.id, name: data.full_name }
+    });
+
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// =========================
+// ADMIN - STAFF LOGINS (accounts made on the Sign In page)
+// =========================
+
+app.get("/admin/staff-logins", requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("staff_users")
+      .select("id, full_name, created_at")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    res.json(
+      data.map(row => ({
+        id: row.id,
+        name: row.full_name,
+        created_at: row.created_at
+      }))
+    );
+
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.put(
+  "/admin/staff-logins/:id/password",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const id = parseId(req.params.id);
+      const password = String(req.body.password || "");
+
+      if (!id) {
+        return res.status(400).json({ message: "Invalid id" });
+      }
+
+      if (password.length < 6 || password.length > 100) {
+        return res.status(400).json({
+          message: "Password must be 6 to 100 characters"
+        });
+      }
+
+      const { data, error } = await supabase
+        .from("staff_users")
+        .update({ password_hash: hashStaffPassword(password) })
+        .eq("id", id)
+        .select("id, full_name")
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        return res.status(404).json({ message: "Staff login not found" });
+      }
+
+      // let the staff try again straight away
+      staffLoginFails.delete(
+        data.full_name.toLowerCase().replace(/\s+/g, " ")
+      );
+
+      res.json({
+        success: true,
+        message: "Password changed"
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+app.delete("/admin/staff-logins/:id", requireAdmin, async (req, res) => {
+  try {
+    const id = parseId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({ message: "Invalid id" });
+    }
+
+    const { data, error } = await supabase
+      .from("staff_users")
+      .delete()
+      .eq("id", id)
+      .select("id");
+
+    if (error) throw error;
+
+    if (!data || !data.length) {
+      return res.status(404).json({ message: "Staff login not found" });
+    }
+
+    res.json({
+      success: true,
+      message: "Staff login deleted"
     });
 
   } catch (error) {
