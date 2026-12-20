@@ -1,4 +1,3 @@
-
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
@@ -6,7 +5,7 @@ const crypto = require("crypto");
 const supabase = require("./db");
 
 const app = express();
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 
 const ROOT = path.join(__dirname, "..");
 
@@ -159,7 +158,8 @@ async function getCount(table) {
 app.get("/api/health", (req, res) => {
   res.json({
     status: "OK",
-    message: "MI Club server running"
+    message: "MI Club server running",
+    staffRoutes: true
   });
 });
 
@@ -837,7 +837,8 @@ app.post("/register", async (req, res) => {
         full_name: name.trim(),
         register_number: registerNumber.trim(),
         batch,
-        department: domainKey
+        department: domainKey,
+        qr_token: crypto.randomBytes(16).toString("hex")
       })
       .select()
       .single();
@@ -897,6 +898,22 @@ app.post("/login", async (req, res) => {
       });
     }
 
+    // Old students may not have a QR token yet - create one now
+    if (!data.qr_token) {
+      const newToken = crypto.randomBytes(16).toString("hex");
+
+      const { data: updated, error: tokenError } = await supabase
+        .from("students")
+        .update({ qr_token: newToken })
+        .eq("id", data.id)
+        .select()
+        .single();
+
+      if (tokenError) throw tokenError;
+
+      data.qr_token = updated.qr_token;
+    }
+
     const participant = {
       name: data.full_name,
       registerNumber: data.register_number,
@@ -909,6 +926,169 @@ app.post("/login", async (req, res) => {
       success: true,
       participant,
       student: participant
+    });
+
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// =========================
+// STAFF ACCOUNTS (name + password)
+// Table: staff_users  (see staff_users.sql)
+// =========================
+
+function hashStaffPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+
+  return `${salt}:${hash}`;
+}
+
+function verifyStaffPassword(password, stored) {
+  const [salt, hash] = String(stored || "").split(":");
+
+  if (!salt || !hash) return false;
+
+  const known = Buffer.from(hash, "hex");
+  const test = crypto.scryptSync(password, salt, known.length);
+
+  return crypto.timingSafeEqual(known, test);
+}
+
+// Stop password guessing: 8 wrong tries per name -> wait 15 minutes
+const staffLoginFails = new Map();
+const MAX_STAFF_FAILS = 8;
+const STAFF_LOCK_MS = 15 * 60 * 1000;
+
+function isStaffLocked(key) {
+  const entry = staffLoginFails.get(key);
+
+  if (!entry) return false;
+
+  if (Date.now() > entry.until) {
+    staffLoginFails.delete(key);
+    return false;
+  }
+
+  return entry.count >= MAX_STAFF_FAILS;
+}
+
+function addStaffFail(key) {
+  const entry = staffLoginFails.get(key) || {
+    count: 0,
+    until: Date.now() + STAFF_LOCK_MS
+  };
+
+  entry.count += 1;
+  staffLoginFails.set(key, entry);
+}
+
+app.post("/staff/register", async (req, res) => {
+  try {
+    const name = String(req.body.name || "").trim();
+    const password = String(req.body.password || "");
+
+    if (name.length < 2 || name.length > 80) {
+      return res.status(400).json({
+        message: "Enter a valid name"
+      });
+    }
+
+    if (password.length < 6 || password.length > 100) {
+      return res.status(400).json({
+        message: "Password must be 6 to 100 characters"
+      });
+    }
+
+    const nameKey = name.toLowerCase().replace(/\s+/g, " ");
+
+    const { data: existing, error: findError } = await supabase
+      .from("staff_users")
+      .select("id")
+      .eq("name_key", nameKey)
+      .maybeSingle();
+
+    if (findError) throw findError;
+
+    if (existing) {
+      return res.status(409).json({
+        message: "This staff name is already registered. Please login."
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("staff_users")
+      .insert({
+        full_name: name,
+        name_key: nameKey,
+        password_hash: hashStaffPassword(password)
+      })
+      .select("id, full_name")
+      .single();
+
+    if (error) {
+      // unique index hit by a double click
+      if (error.code === "23505") {
+        return res.status(409).json({
+          message: "This staff name is already registered. Please login."
+        });
+      }
+
+      throw error;
+    }
+
+    res.json({
+      success: true,
+      message: "Staff account saved",
+      staff: { id: data.id, name: data.full_name }
+    });
+
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/staff/login", async (req, res) => {
+  try {
+    const name = String(req.body.name || "").trim();
+    const password = String(req.body.password || "");
+
+    if (!name || !password) {
+      return res.status(400).json({
+        message: "Name and password required"
+      });
+    }
+
+    const nameKey = name.toLowerCase().replace(/\s+/g, " ");
+
+    if (isStaffLocked(nameKey)) {
+      return res.status(429).json({
+        message: "Too many wrong attempts. Try again after 15 minutes."
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("staff_users")
+      .select("id, full_name, password_hash")
+      .eq("name_key", nameKey)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!data || !verifyStaffPassword(password, data.password_hash)) {
+      addStaffFail(nameKey);
+
+      return res.status(401).json({
+        message: "Invalid name or password"
+      });
+    }
+
+    staffLoginFails.delete(nameKey);
+
+    res.json({
+      success: true,
+      staff: { id: data.id, name: data.full_name }
     });
 
   } catch (error) {
