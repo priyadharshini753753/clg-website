@@ -1158,18 +1158,109 @@ app.delete("/admin/staff-logins/:id", requireAdmin, async (req, res) => {
 
 // =========================
 // EVENT ENROLLMENT
+// (certificate is OPTIONAL - stored in Supabase Storage)
 // =========================
+
+const EVENT_TYPES = ["Inter College", "Outer College"];
+const EVENT_STATUS = ["Winner", "Runner", "Participant"];
+
+const CERT_BUCKET = "certificates";
+const MAX_CERT_BYTES = 3 * 1024 * 1024;
+
+const CERT_TYPES = {
+  "image/png": { ext: "png", magic: [0x89, 0x50, 0x4e, 0x47] },
+  "image/jpeg": { ext: "jpg", magic: [0xff, 0xd8, 0xff] },
+  "application/pdf": { ext: "pdf", magic: [0x25, 0x50, 0x44, 0x46] }
+};
+
+let certBucketReady = false;
+
+function httpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+// Creates the public "certificates" bucket the first time it is needed
+async function ensureCertBucket() {
+  if (certBucketReady) return;
+
+  const { data } = await supabase.storage.getBucket(CERT_BUCKET);
+
+  if (!data) {
+    const { error } = await supabase.storage.createBucket(CERT_BUCKET, {
+      public: true
+    });
+
+    if (error && !/already exists/i.test(error.message || "")) {
+      throw error;
+    }
+  }
+
+  certBucketReady = true;
+}
+
+// Returns the public URL, or null when no certificate was sent
+async function saveCertificate(studentId, certificate) {
+  if (!certificate || !certificate.data) return null;
+
+  const info = CERT_TYPES[certificate.type];
+
+  if (!info) {
+    throw httpError(400, "Certificate must be a JPG, PNG or PDF file");
+  }
+
+  const base64 = String(certificate.data).replace(/^data:[^,]*,/, "");
+  const buffer = Buffer.from(base64, "base64");
+
+  if (!buffer.length) {
+    throw httpError(400, "Certificate file is empty");
+  }
+
+  if (buffer.length > MAX_CERT_BYTES) {
+    throw httpError(400, "Certificate must be smaller than 3 MB");
+  }
+
+  // the file content must really be what it says it is
+  if (!info.magic.every((byte, i) => buffer[i] === byte)) {
+    throw httpError(400, "Certificate file is not a valid JPG, PNG or PDF");
+  }
+
+  await ensureCertBucket();
+
+  const path =
+    studentId +
+    "/" +
+    Date.now() +
+    "-" +
+    crypto.randomBytes(6).toString("hex") +
+    "." +
+    info.ext;
+
+  const { error } = await supabase.storage
+    .from(CERT_BUCKET)
+    .upload(path, buffer, {
+      contentType: certificate.type,
+      upsert: false
+    });
+
+  if (error) throw error;
+
+  return supabase.storage.from(CERT_BUCKET).getPublicUrl(path).data
+    .publicUrl;
+}
 
 app.post("/event-enroll", async (req, res) => {
   try {
-    const {
-      qrToken,
-      eventType,
-      venue,
-      participantEvent,
-      status,
-      eventDate
-    } = req.body;
+    const qrToken = String(req.body.qrToken || "").trim();
+    const eventType = String(req.body.eventType || "").trim();
+    const venue = String(req.body.venue || "").trim().slice(0, 150);
+    const participantEvent = String(req.body.participantEvent || "")
+      .trim()
+      .slice(0, 100);
+    const status = String(req.body.status || "").trim();
+    const eventDate = String(req.body.eventDate || "").trim();
+    const certificate = req.body.certificate;
 
     if (
       !qrToken ||
@@ -1182,6 +1273,14 @@ app.post("/event-enroll", async (req, res) => {
       return res.status(400).json({
         message: "All event details are required"
       });
+    }
+
+    if (!EVENT_TYPES.includes(eventType)) {
+      return res.status(400).json({ message: "Invalid event type" });
+    }
+
+    if (!EVENT_STATUS.includes(status)) {
+      return res.status(400).json({ message: "Invalid status" });
     }
 
     const { data: student, error: studentError } =
@@ -1199,20 +1298,29 @@ app.post("/event-enroll", async (req, res) => {
       });
     }
 
+    // Certificate is optional. If it fails, nothing is saved,
+    // so the student can simply try again.
+    const certificateUrl = await saveCertificate(student.id, certificate);
+
     // Every participation is a separate record.
     // The same student can participate in the same event
     // on multiple dates.
 
+    const row = {
+      student_id: student.id,
+      event_type: eventType,
+      venue,
+      event_name: participantEvent,
+      participation_status: status,
+      event_date: eventDate
+    };
+
+    // only sent when a certificate was uploaded
+    if (certificateUrl) row.certificate_url = certificateUrl;
+
     const { data, error } = await supabase
       .from("event_enrollments")
-      .insert({
-        student_id: student.id,
-        event_type: eventType,
-        venue,
-        event_name: participantEvent,
-        participation_status: status,
-        event_date: eventDate
-      })
+      .insert(row)
       .select()
       .single();
 
@@ -1225,7 +1333,7 @@ app.post("/event-enroll", async (req, res) => {
     });
 
   } catch (error) {
-    sendError(res, error);
+    sendError(res, error, error.status || 500);
   }
 });
 
